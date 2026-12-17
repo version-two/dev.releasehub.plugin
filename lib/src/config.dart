@@ -58,6 +58,23 @@ class AutoUpdaterConfig {
   /// Callback for custom logging (defaults to debugPrint)
   final void Function(String message)? logger;
 
+  /// Delay before auto-dismissing the download/install progress dialog.
+  /// Set to null to require user action (tap "Close" button) to dismiss.
+  /// Default: 8 seconds after completion.
+  final Duration? dialogAutoDismissDelay;
+
+  /// iOS App Store URL for the app.
+  /// When provided and running on iOS, the update dialog will show
+  /// "View on App Store" button instead of download.
+  /// Example: 'https://apps.apple.com/app/id123456789'
+  final String? iosAppStoreUrl;
+
+  /// ReleaseHub web URL for viewing the release.
+  /// When provided and running on iOS without App Store URL,
+  /// shows "View on ReleaseHub" button for users to manually download.
+  /// Auto-generated from baseUrl + projectSlug if not specified.
+  final String? releaseHubWebUrl;
+
   const AutoUpdaterConfig({
     required this.baseUrl,
     required this.appId,
@@ -74,6 +91,9 @@ class AutoUpdaterConfig {
     this.connectionTimeout = const Duration(seconds: 30),
     this.responseFields = const VersionResponseFields(),
     this.logger,
+    this.dialogAutoDismissDelay = const Duration(seconds: 8),
+    this.iosAppStoreUrl,
+    this.releaseHubWebUrl,
   });
 
   /// Factory constructor for ReleaseHub backends
@@ -89,6 +109,8 @@ class AutoUpdaterConfig {
     Map<String, String>? httpHeaders,
     Duration connectionTimeout = const Duration(seconds: 30),
     void Function(String message)? logger,
+    Duration? dialogAutoDismissDelay = const Duration(seconds: 8),
+    String? iosAppStoreUrl,
   }) {
     return AutoUpdaterConfig(
       baseUrl: baseUrl,
@@ -106,6 +128,9 @@ class AutoUpdaterConfig {
       connectionTimeout: connectionTimeout,
       responseFields: const VersionResponseFields(), // Ignored in ReleaseHub mode
       logger: logger,
+      dialogAutoDismissDelay: dialogAutoDismissDelay,
+      iosAppStoreUrl: iosAppStoreUrl,
+      releaseHubWebUrl: '$baseUrl/projects/$projectSlug',
     );
   }
 
@@ -172,6 +197,10 @@ class AutoUpdaterConfig {
     Duration? connectionTimeout,
     VersionResponseFields? responseFields,
     void Function(String message)? logger,
+    Duration? dialogAutoDismissDelay,
+    bool clearDialogAutoDismissDelay = false,
+    String? iosAppStoreUrl,
+    String? releaseHubWebUrl,
   }) {
     return AutoUpdaterConfig(
       baseUrl: baseUrl ?? this.baseUrl,
@@ -189,6 +218,11 @@ class AutoUpdaterConfig {
       connectionTimeout: connectionTimeout ?? this.connectionTimeout,
       responseFields: responseFields ?? this.responseFields,
       logger: logger ?? this.logger,
+      dialogAutoDismissDelay: clearDialogAutoDismissDelay
+          ? null
+          : (dialogAutoDismissDelay ?? this.dialogAutoDismissDelay),
+      iosAppStoreUrl: iosAppStoreUrl ?? this.iosAppStoreUrl,
+      releaseHubWebUrl: releaseHubWebUrl ?? this.releaseHubWebUrl,
     );
   }
 }

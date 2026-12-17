@@ -161,27 +161,22 @@ class AutoUpdaterGetxService extends GetxService {
 
           switch (installResult) {
             case InstallSuccess():
-              downloadStatus.value = 'Installation dialog opened. Please follow the system prompts.';
-              await Future.delayed(const Duration(seconds: 3));
-              _closeDialog();
+              downloadStatus.value = 'Installation started. Please follow the system prompts.';
+              await _autoDismissDialogIfConfigured();
             case InstallManualRequired(filePath: final file):
               _closeDialog();
               _showManualInstallDialog(file);
             case InstallError(message: final msg):
               downloadStatus.value = 'Error: $msg';
-              await Future.delayed(const Duration(seconds: 2));
-              _closeDialog();
+              await _autoDismissDialogIfConfigured();
             case InstallPermissionDenied():
               downloadStatus.value = 'Installation permission denied';
-              await Future.delayed(const Duration(seconds: 2));
-              _closeDialog();
+              await _autoDismissDialogIfConfigured();
           }
 
         case DownloadError(message: final msg):
-          downloadStatus.value = 'Error: $msg';
-          _showErrorSnackbar('Download Failed', 'Could not download update. Please try again.');
-          await Future.delayed(const Duration(seconds: 2));
-          _closeDialog();
+          downloadStatus.value = 'Download failed: $msg';
+          await _autoDismissDialogIfConfigured();
 
         case DownloadCancelled():
           _closeDialog();
@@ -189,6 +184,16 @@ class AutoUpdaterGetxService extends GetxService {
     } finally {
       isDownloading.value = false;
     }
+  }
+
+  /// Auto-dismiss the dialog after configured delay, or wait for user action if null
+  Future<void> _autoDismissDialogIfConfigured() async {
+    final delay = config.dialogAutoDismissDelay;
+    if (delay != null) {
+      await Future.delayed(delay);
+      _closeDialog();
+    }
+    // If delay is null, dialog stays open until user taps "Close"
   }
 
   /// Cancel an ongoing download

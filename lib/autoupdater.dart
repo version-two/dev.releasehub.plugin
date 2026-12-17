@@ -299,14 +299,17 @@ class AutoUpdater {
       return false;
     }
 
-    // Wait for navigator to be ready
+    // Wait for navigator to be ready with short polling intervals
+    // Max wait: 5 attempts * 200ms = 1 second total
+    for (int attempt = 0; attempt < 5; attempt++) {
+      if (_navigatorKey.currentState != null) break;
+      debugPrint('[AutoUpdater] Navigator not ready, waiting... (attempt ${attempt + 1}/5)');
+      await Future.delayed(const Duration(milliseconds: 200));
+    }
+
     if (_navigatorKey.currentState == null) {
-      debugPrint('[AutoUpdater] Navigator not ready yet, will retry in 1 second...');
-      await Future.delayed(const Duration(seconds: 1));
-      if (_navigatorKey.currentState == null) {
-        debugPrint('[AutoUpdater] Navigator still not ready. Skipping check.');
-        return false;
-      }
+      debugPrint('[AutoUpdater] Navigator still not ready after retries. Skipping check.');
+      return false;
     }
 
     final result = await _instance!.checkForUpdate(silent: true, waitForDialog: true);

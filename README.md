@@ -3,7 +3,7 @@
 [![pub package](https://img.shields.io/pub/v/releasehub_updater.svg)](https://pub.dev/packages/releasehub_updater)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A fully configurable auto-update plugin for Flutter Android apps. Supports checking for updates, downloading APKs, and triggering installation.
+A fully configurable auto-update plugin for Flutter apps. Full auto-update support on Android (check, download, install). Update notifications on iOS with App Store redirect.
 
 ## Requirements
 
@@ -37,30 +37,49 @@ This plugin requires a **[ReleaseHub](https://releasehub.dev)** backend to serve
 
 | Android | iOS | Web | macOS | Windows | Linux |
 |:-------:|:---:|:---:|:-----:|:-------:|:-----:|
-|    ✅    |  ❌  |  ❌  |   ❌   |    ❌    |   ❌   |
+|  ✅ Full  | ⚠️ Notify |  ❌  |   ❌   |    ❌    |   ❌   |
 
-> **Important:** This plugin only supports **Android**. The APK download and installation functionality is Android-specific. iOS, desktop, and web platforms are not supported by this plugin.
+### Android (Full Support)
+- Check for updates via ReleaseHub API
+- Download APK files with progress tracking
+- Trigger system installer automatically
+- Handle permissions for unknown apps
+
+### iOS (Notification Only)
+- Check for updates via ReleaseHub API
+- Show update notification dialog
+- Redirect to App Store or ReleaseHub web page
+- **Note:** Apple's guidelines prohibit in-app installation of updates
 
 This plugin is designed for:
 - Sideloaded Android apps
 - Internal/enterprise Android apps
 - Apps distributed outside the Google Play Store
+- iOS apps that want to notify users of updates (with App Store link)
 
 ## Features
 
+### Cross-Platform
 - Automatic update checking on app startup (configurable)
 - Manual update checking
-- APK download with real-time progress tracking
-- Automatic installation triggering via system installer
-- Android permission handling (install packages, storage)
-- Architecture-aware APK selection (arm64-v8a, armeabi-v7a, x86_64, x86)
-- Build number normalization for split APK builds
 - Support for public and API-authenticated projects
 - Customizable UI callbacks for all dialogs and notifications
 - Framework-agnostic core with multiple adapters:
   - **Standalone** - Uses Flutter's built-in `ValueNotifier` (no dependencies)
   - **GetX** - Uses GetX reactive state management
 - Localization support
+
+### Android-Specific
+- APK download with real-time progress tracking
+- Automatic installation triggering via system installer
+- Android permission handling (install packages, storage)
+- Architecture-aware APK selection (arm64-v8a, armeabi-v7a, x86_64, x86)
+- Build number normalization for split APK builds
+
+### iOS-Specific
+- Update notification dialog when new version is available
+- "Open App Store" button with configurable App Store URL
+- Fallback "View on ReleaseHub" button for enterprise apps
 
 ## Installation
 
@@ -137,6 +156,47 @@ And create `android/app/src/main/res/xml/file_paths.xml`:
     <cache-path name="cache" path="." />
 </paths>
 ```
+
+## iOS Configuration
+
+No special configuration is required for iOS. The plugin will automatically detect iOS and show update notifications instead of attempting to download/install.
+
+### With App Store Link (Recommended)
+
+For the best user experience on iOS, provide your App Store URL:
+
+```dart
+await AutoUpdater.init(
+  baseUrl: 'https://releasehub.dev',
+  projectSlug: 'my-app',
+  channel: 'stable',
+  iosAppStoreUrl: 'https://apps.apple.com/app/id123456789',
+);
+```
+
+When an update is available, users will see an "Open App Store" button that redirects them to your app's App Store page.
+
+### Without App Store Link
+
+If you don't have an App Store listing (e.g., enterprise distribution via MDM), the plugin will show a "View on ReleaseHub" button:
+
+```dart
+await AutoUpdater.init(
+  baseUrl: 'https://releasehub.dev',
+  projectSlug: 'my-app',
+  // No iosAppStoreUrl - will show "View on ReleaseHub"
+);
+```
+
+Users can then manually download the IPA from the ReleaseHub web interface.
+
+### iOS Limitations
+
+Apple's App Store guidelines prohibit apps from downloading and installing updates outside the App Store. Therefore, on iOS:
+- ✅ Version checking works normally
+- ✅ Update notification dialogs are shown
+- ❌ APK/IPA download is not available
+- ❌ Automatic installation is not possible
 
 ## ReleaseHub Setup
 
@@ -227,6 +287,8 @@ void main() async {
     baseUrl: 'https://releasehub.dev',  // or your self-hosted URL
     projectSlug: 'my-app',
     channel: 'stable',
+    // Optional: iOS App Store URL for update notifications on iOS
+    iosAppStoreUrl: 'https://apps.apple.com/app/id123456789',
   );
 
   runApp(MyApp());
@@ -403,6 +465,9 @@ switch (result) {
 | `connectionTimeout` | `Duration` | `30 seconds` | HTTP request timeout |
 | `responseFields` | `VersionResponseFields` | default | Custom JSON field mapping for non-ReleaseHub backends |
 | `logger` | `Function(String)?` | `null` | Custom logging callback for debugging |
+| `dialogAutoDismissDelay` | `Duration?` | `8 seconds` | Auto-dismiss delay after install completes. Set to `null` to require user action. |
+| `iosAppStoreUrl` | `String?` | `null` | iOS App Store URL - shows "Open App Store" button on iOS |
+| `releaseHubWebUrl` | `String?` | auto | ReleaseHub web URL for viewing releases (auto-generated from baseUrl) |
 
 ### ReleaseHub API
 
@@ -471,6 +536,10 @@ AutoUpdater.init(
     download: 'Stiahnuť',
     later: 'Neskôr',
     noUpdateAvailable: 'Máte najnovšiu verziu',
+    // iOS-specific strings
+    openAppStore: 'Otvoriť App Store',
+    viewOnReleaseHub: 'Zobraziť na ReleaseHub',
+    iosUpdateMessage: 'Nová verzia je dostupná. Aktualizujte cez App Store.',
   ),
 );
 ```
@@ -515,6 +584,35 @@ AutoUpdaterGetxService(
   ),
 );
 ```
+
+### Dialog Auto-Dismiss Behavior
+
+By default, the download/install progress dialog auto-dismisses after 8 seconds when the operation completes. You can customize this behavior:
+
+```dart
+// Default: Auto-dismiss after 8 seconds
+AutoUpdaterConfig.releaseHub(
+  baseUrl: 'https://releasehub.dev',
+  projectSlug: 'my-app',
+  dialogAutoDismissDelay: const Duration(seconds: 8), // default
+);
+
+// Custom delay: Auto-dismiss after 15 seconds
+AutoUpdaterConfig.releaseHub(
+  baseUrl: 'https://releasehub.dev',
+  projectSlug: 'my-app',
+  dialogAutoDismissDelay: const Duration(seconds: 15),
+);
+
+// Wait for user action: Dialog stays open until user taps "Close"
+AutoUpdaterConfig.releaseHub(
+  baseUrl: 'https://releasehub.dev',
+  projectSlug: 'my-app',
+  dialogAutoDismissDelay: null, // requires user to dismiss manually
+);
+```
+
+When `dialogAutoDismissDelay` is set to `null`, the dialog will display a "Close" button after the operation completes, and the user must tap it to dismiss the dialog. This is useful when you want to ensure users see the result before navigating away.
 
 ## Pre-built Widgets
 
