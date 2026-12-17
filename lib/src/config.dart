@@ -75,6 +75,9 @@ class AutoUpdaterConfig {
   /// Auto-generated from baseUrl + projectSlug if not specified.
   final String? releaseHubWebUrl;
 
+  /// Refuse to download an update when the server sent no SHA-256 checksum.
+  final bool requireChecksum;
+
   const AutoUpdaterConfig({
     required this.baseUrl,
     required this.appId,
@@ -94,6 +97,7 @@ class AutoUpdaterConfig {
     this.dialogAutoDismissDelay = const Duration(seconds: 8),
     this.iosAppStoreUrl,
     this.releaseHubWebUrl,
+    this.requireChecksum = false,
   });
 
   /// Factory constructor for ReleaseHub backends
@@ -111,6 +115,7 @@ class AutoUpdaterConfig {
     void Function(String message)? logger,
     Duration? dialogAutoDismissDelay = const Duration(seconds: 8),
     String? iosAppStoreUrl,
+    bool requireChecksum = false,
   }) {
     return AutoUpdaterConfig(
       baseUrl: baseUrl,
@@ -131,6 +136,7 @@ class AutoUpdaterConfig {
       dialogAutoDismissDelay: dialogAutoDismissDelay,
       iosAppStoreUrl: iosAppStoreUrl,
       releaseHubWebUrl: '$baseUrl/projects/$projectSlug',
+      requireChecksum: requireChecksum,
     );
   }
 
@@ -201,6 +207,7 @@ class AutoUpdaterConfig {
     bool clearDialogAutoDismissDelay = false,
     String? iosAppStoreUrl,
     String? releaseHubWebUrl,
+    bool? requireChecksum,
   }) {
     return AutoUpdaterConfig(
       baseUrl: baseUrl ?? this.baseUrl,
@@ -223,6 +230,7 @@ class AutoUpdaterConfig {
           : (dialogAutoDismissDelay ?? this.dialogAutoDismissDelay),
       iosAppStoreUrl: iosAppStoreUrl ?? this.iosAppStoreUrl,
       releaseHubWebUrl: releaseHubWebUrl ?? this.releaseHubWebUrl,
+      requireChecksum: requireChecksum ?? this.requireChecksum,
     );
   }
 }
@@ -271,6 +279,8 @@ class VersionInfo {
   final String? releaseNotes;
   final String? minVersion;
   final bool isRequired;
+  final int? sizeBytes;
+  final String? sha256;
 
   const VersionInfo({
     required this.version,
@@ -280,6 +290,8 @@ class VersionInfo {
     this.releaseNotes,
     this.minVersion,
     this.isRequired = false,
+    this.sizeBytes,
+    this.sha256,
   });
 
   factory VersionInfo.fromJson(
@@ -330,6 +342,8 @@ class VersionInfo {
       releaseNotes: latestVersion['releaseNotes'] as String?,
       minVersion: latestVersion['minVersion'] as String?,
       isRequired: (latestVersion['isRequired'] as bool?) ?? false,
+      sizeBytes: download['size'] as int?,
+      sha256: download['sha256'] as String?,
     );
   }
 }

@@ -146,6 +146,8 @@ class AutoUpdaterGetxService extends GetxService {
       final downloadResult = await _core.downloadApk(
         versionInfo.apkUrl,
         versionInfo.displayVersion,
+        expectedSize: versionInfo.sizeBytes,
+        expectedSha256: versionInfo.sha256,
         onProgress: (progress) {
           downloadProgress.value = progress.progress;
           downloadStatus.value = progress.status;

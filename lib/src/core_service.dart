@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart' as permission_handler;
 import 'package:permission_handler/permission_handler.dart' show Permission;
 
+import 'apk_download.dart';
 import 'config.dart';
 
 /// Core auto-updater service (framework-agnostic).
@@ -24,6 +25,7 @@ class AutoUpdaterCore {
   bool _isInitialized = false;
   bool _isCheckingForUpdate = false;
   bool _isDownloading = false;
+  bool _cancelRequested = false;
 
   AutoUpdaterCore({required this.config});
 
@@ -365,19 +367,28 @@ Check URL: ${config.versionCheckUrlWithArch(_deviceArchitecture, currentVersion:
   /// [apkUrl] - The URL to download from
   /// [version] - Version string for the filename
   /// [onProgress] - Callback for download progress updates
+  /// [expectedSize] - Expected size in bytes; a different size fails the download
+  /// [expectedSha256] - Expected SHA-256 hex digest; a different digest fails the download
   ///
   /// Returns a [DownloadResult] indicating success, error, or cancellation.
   Future<DownloadResult> downloadApk(
     String apkUrl,
     String version, {
     void Function(DownloadProgress)? onProgress,
+    int? expectedSize,
+    String? expectedSha256,
   }) async {
     if (_isDownloading) {
       return const DownloadError('Download already in progress');
     }
+    if (config.requireChecksum && expectedSha256 == null) {
+      return const DownloadError('The server sent no checksum for this update');
+    }
 
     _isDownloading = true;
-    _httpClient = http.Client();
+    _cancelRequested = false;
+    final client = http.Client();
+    _httpClient = client;
 
     try {
       onProgress?.call(const DownloadProgress(
@@ -387,61 +398,51 @@ Check URL: ${config.versionCheckUrlWithArch(_deviceArchitecture, currentVersion:
         status: 'Starting download...',
       ));
 
-      final request = http.Request('GET', Uri.parse(apkUrl));
-      if (config.httpHeaders != null) {
-        request.headers.addAll(config.httpHeaders!);
-      }
+      final saveDir = await _getDownloadDirectory();
+      final apkFile = File('${saveDir.path}/${config.generateApkFilename(version)}');
 
-      final response = await _httpClient!.send(request);
+      await downloadVerified(
+        client: client,
+        url: Uri.parse(apkUrl),
+        target: apkFile,
+        headers: config.httpHeaders,
+        expectedSize: expectedSize,
+        expectedSha256: expectedSha256,
+        onProgress: (received, total) {
+          final isStarting = received == 0;
+          onProgress?.call(DownloadProgress(
+            downloadedBytes: received,
+            totalBytes: total,
+            progress: total > 0 ? received / total : 0,
+            status: isStarting
+                ? 'Downloading... (${DownloadProgress.formatBytes(total)})'
+                : total > 0
+                    ? 'Downloaded ${DownloadProgress.formatBytes(received)} '
+                        'of ${DownloadProgress.formatBytes(total)}'
+                    : 'Downloaded ${DownloadProgress.formatBytes(received)}',
+          ));
+        },
+      );
 
-      if (response.statusCode == 200) {
-        final contentLength = response.contentLength ?? 0;
-        final bytes = <int>[];
-        int downloadedBytes = 0;
+      final savedBytes = await apkFile.length();
+      onProgress?.call(DownloadProgress(
+        downloadedBytes: savedBytes,
+        totalBytes: savedBytes,
+        progress: 1.0,
+        status: 'Download complete. Saving...',
+      ));
 
-        onProgress?.call(DownloadProgress(
-          downloadedBytes: 0,
-          totalBytes: contentLength,
-          progress: 0,
-          status: 'Downloading... (${DownloadProgress.formatBytes(contentLength)})',
-        ));
-
-        await for (final chunk in response.stream) {
-          bytes.addAll(chunk);
-          downloadedBytes += chunk.length;
-
-          if (contentLength > 0) {
-            final progress = downloadedBytes / contentLength;
-            onProgress?.call(DownloadProgress(
-              downloadedBytes: downloadedBytes,
-              totalBytes: contentLength,
-              progress: progress,
-              status: 'Downloaded ${DownloadProgress.formatBytes(downloadedBytes)} '
-                  'of ${DownloadProgress.formatBytes(contentLength)}',
-            ));
-          }
-        }
-
-        onProgress?.call(DownloadProgress(
-          downloadedBytes: downloadedBytes,
-          totalBytes: contentLength,
-          progress: 1.0,
-          status: 'Download complete. Saving...',
-        ));
-
-        // Save APK file
-        final saveDir = await _getDownloadDirectory();
-        final filename = config.generateApkFilename(version);
-        final apkFile = File('${saveDir.path}/$filename');
-        await apkFile.writeAsBytes(bytes);
-
-        config.log('APK saved to: ${apkFile.path}');
-        return DownloadSuccess(apkFile.path);
-      } else {
-        return DownloadError('Download failed with status: ${response.statusCode}');
-      }
+      config.log('APK saved to: ${apkFile.path}');
+      return DownloadSuccess(apkFile.path);
     } catch (e) {
+      if (_cancelRequested) {
+        config.log('Download cancelled');
+        return const DownloadCancelled();
+      }
       config.log('Download error: $e');
+      if (e is ApkDownloadException) {
+        return DownloadError(e.message, e);
+      }
       return DownloadError('Could not download update', e);
     } finally {
       _isDownloading = false;
@@ -452,9 +453,9 @@ Check URL: ${config.versionCheckUrlWithArch(_deviceArchitecture, currentVersion:
 
   /// Cancel an ongoing download
   void cancelDownload() {
+    _cancelRequested = true;
     _httpClient?.close();
     _httpClient = null;
-    _isDownloading = false;
   }
 
   /// Get the directory for saving downloaded APKs
@@ -507,7 +508,7 @@ Check URL: ${config.versionCheckUrlWithArch(_deviceArchitecture, currentVersion:
       final saveDir = await _getDownloadDirectory();
       final files = saveDir.listSync();
       for (final file in files) {
-        if (file is File && file.path.endsWith('.apk')) {
+        if (file is File && (file.path.endsWith('.apk') || file.path.endsWith('.apk.part'))) {
           await file.delete();
           config.log('Deleted: ${file.path}');
         }

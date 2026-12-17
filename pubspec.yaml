@@ -1,6 +1,6 @@
 name: releasehub_updater
 description: A fully configurable auto-update plugin for Flutter apps. Supports checking for updates, downloading APKs, and triggering installation on Android. Framework-agnostic.
-version: 1.0.2
+version: 1.1.0
 homepage: https://releasehub.dev
 repository: https://github.com/version-two/dev.releasehub.plugin
 issue_tracker: https://github.com/version-two/dev.releasehub.plugin/issues
@@ -24,6 +24,7 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.2
+  crypto: ^3.0.3
   package_info_plus: ^9.0.0
   path_provider: ^2.1.5
   open_filex: ^4.5.0

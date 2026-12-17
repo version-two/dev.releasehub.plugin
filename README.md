@@ -468,6 +468,7 @@ switch (result) {
 | `dialogAutoDismissDelay` | `Duration?` | `8 seconds` | Auto-dismiss delay after install completes. Set to `null` to require user action. |
 | `iosAppStoreUrl` | `String?` | `null` | iOS App Store URL - shows "Open App Store" button on iOS |
 | `releaseHubWebUrl` | `String?` | auto | ReleaseHub web URL for viewing releases (auto-generated from baseUrl) |
+| `requireChecksum` | `bool` | `false` | Refuse updates that the server sent without a SHA-256 checksum |
 
 ### ReleaseHub API
 
@@ -523,6 +524,18 @@ AutoUpdaterConfig(
   "download_url": "https://your-server.com/app-1.2.0.apk"
 }
 ```
+
+## Download Verification
+
+The APK is streamed to `<name>.apk.part` while it is hashed. It replaces the target file only when every check passes:
+
+- **HTTP status** must be `200`.
+- **Length** must match the `Content-Length` header when present, and the `size` reported by ReleaseHub.
+- **SHA-256** must match the `sha256` reported by ReleaseHub (compared case-insensitively).
+
+A failed check deletes the partial file, leaves any existing APK untouched and returns a `DownloadError`. The installer is never opened for a file that failed a check.
+
+Servers that send no checksum are accepted by default. Set `requireChecksum: true` to refuse such updates before any download starts.
 
 ## Customizing UI
 
